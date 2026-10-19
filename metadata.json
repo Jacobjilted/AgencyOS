@@ -1,0 +1,6 @@
+{
+  "name": "AgencyOS",
+  "description": "Enterprise digital agency operations SaaS with encrypted credential vault, access management, employee offboarding kill-switch, client & project management, automated workflows, and AI assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
