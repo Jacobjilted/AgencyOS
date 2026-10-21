@@ -1,4 +1,4 @@
-export type UserRole = 'owner' | 'admin' | 'project_manager' | 'specialist' | 'client_viewer';
+export type UserRole = 'owner' | 'super_admin' | 'admin' | 'project_manager' | 'specialist' | 'client_viewer';
 
 export interface Organization {
   id: string;
@@ -165,4 +165,19 @@ export interface OffboardingAuditReport {
   }[];
   certificate_id: string;
   digital_signature: string;
+}
+
+export interface TeamInvitation {
+  id: string;
+  org_id: string;
+  org_name?: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  title: string;
+  department: UserProfile['department'];
+  invited_by: string;
+  invited_at: string;
+  status: 'pending' | 'accepted' | 'expired';
+  token: string;
 }

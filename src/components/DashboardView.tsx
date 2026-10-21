@@ -24,6 +24,7 @@ export const DashboardView: React.FC = () => {
     auditLogs,
     isVaultUnlocked,
     setCurrentTab,
+    dataSource,
   } = useAgency();
 
   // Metrics
@@ -69,6 +70,37 @@ export const DashboardView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Database Status Diagnostic Banner */}
+      {dataSource === 'supabase_pending_migration' && (
+        <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-sm">Supabase Connected — Database Migration Pending</p>
+              <p className="text-amber-800 mt-0.5 leading-relaxed">
+                Your Supabase project is connected, but PostgreSQL tables (<code className="font-mono bg-amber-100 px-1 py-0.5 rounded">organizations</code>, <code className="font-mono bg-amber-100 px-1 py-0.5 rounded">profiles</code>, <code className="font-mono bg-amber-100 px-1 py-0.5 rounded">organization_members</code>, <code className="font-mono bg-amber-100 px-1 py-0.5 rounded">clients</code>, <code className="font-mono bg-amber-100 px-1 py-0.5 rounded">projects</code>, etc.) have not been initialized yet. Execute the SQL migration in your Supabase SQL Editor to activate live persistence.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => setCurrentTab('schema')}
+            className="px-3.5 py-2 bg-amber-900 text-white rounded-lg font-semibold hover:bg-amber-950 transition-colors shrink-0 text-center"
+          >
+            Open SQL Migration
+          </button>
+        </div>
+      )}
+      {dataSource === 'supabase_live' && (
+        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-950 flex items-center justify-between shadow-xs">
+          <div className="flex items-center gap-2">
+            <CheckCircle className="w-4 h-4 text-emerald-600" />
+            <span className="font-semibold">Supabase PostgreSQL Live Database Active</span>
+            <span className="text-emerald-700">· Row Level Security & Multi-Tenant Isolation Enforced</span>
+          </div>
+          <span className="font-mono text-[10px] text-emerald-800 font-bold bg-emerald-100 px-2 py-0.5 rounded">LIVE POSTGRESQL</span>
+        </div>
+      )}
 
       {/* KPI Telemetry Grid (Ivory + Ink) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

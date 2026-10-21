@@ -1,8 +1,10 @@
 /**
  * AgencyOS: Digital Agency Operations SaaS (Ivory + Ink Palette)
+ * Full-stack multi-tenant platform with Supabase PostgreSQL Auth & RLS
  */
 
 import React from 'react';
+import { AuthProvider } from './context/AuthContext';
 import { AgencyProvider, useAgency } from './context/AgencyContext';
 import { Navigation } from './components/Navigation';
 import { Sidebar } from './components/Sidebar';
@@ -58,8 +60,10 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <AgencyProvider>
-      <AppContent />
-    </AgencyProvider>
+    <AuthProvider>
+      <AgencyProvider>
+        <AppContent />
+      </AgencyProvider>
+    </AuthProvider>
   );
 }

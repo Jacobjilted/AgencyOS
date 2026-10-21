@@ -12,16 +12,109 @@ import {
   Search,
   Eye,
   CheckCircle2,
+  Pencil,
+  Trash2,
+  ShieldAlert,
+  AlertTriangle,
+  Lock,
 } from 'lucide-react';
 
 export const ClientsView: React.FC = () => {
-  const { clients, addClient, projects, credentials, members, setCurrentTab } = useAgency();
+  const {
+    clients,
+    addClient,
+    updateClient,
+    deleteClient,
+    projects,
+    credentials,
+    members,
+    setCurrentTab,
+    isSuperAdmin,
+    canManageClients,
+    currentUser,
+    addToast,
+  } = useAgency();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [tierFilter, setTierFilter] = useState('all');
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [showPortalPreview, setShowPortalPreview] = useState(false);
+
+  // Edit and Delete Modal States
+  const [editingClient, setEditingClient] = useState<Client | null>(null);
+  const [deletingClient, setDeletingClient] = useState<Client | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  // Edit Form Fields
+  const [editName, setEditName] = useState('');
+  const [editIndustry, setEditIndustry] = useState('');
+  const [editTier, setEditTier] = useState<Client['tier']>('Growth');
+  const [editStatus, setEditStatus] = useState<Client['status']>('active');
+  const [editMRR, setEditMRR] = useState(0);
+  const [editContactName, setEditContactName] = useState('');
+  const [editContactEmail, setEditContactEmail] = useState('');
+  const [editContactTitle, setEditContactTitle] = useState('');
+  const [editWebsite, setEditWebsite] = useState('');
+  const [editHealthScore, setEditHealthScore] = useState(95);
+
+  // Close modals whenever clients state resets (e.g., on sign out or tenant change)
+  React.useEffect(() => {
+    setSelectedClient(null);
+    setShowPortalPreview(false);
+    setShowAddModal(false);
+    setEditingClient(null);
+    setDeletingClient(null);
+  }, [clients]);
+
+  // Open Edit Modal with pre-filled fields
+  const handleOpenEdit = (client: Client) => {
+    if (!canManageClients) {
+      addToast('Permission Denied: Only Super Admin can edit client accounts.', 'error');
+      return;
+    }
+    setEditingClient(client);
+    setEditName(client.name);
+    setEditIndustry(client.industry);
+    setEditTier(client.tier);
+    setEditStatus(client.status);
+    setEditMRR(client.mrr);
+    setEditContactName(client.primary_contact.name);
+    setEditContactEmail(client.primary_contact.email);
+    setEditContactTitle(client.primary_contact.title || 'VP of Digital');
+    setEditWebsite(client.website);
+    setEditHealthScore(client.health_score);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingClient || !editName.trim()) return;
+
+    await updateClient(editingClient.id, {
+      name: editName.trim(),
+      industry: editIndustry.trim(),
+      tier: editTier,
+      status: editStatus,
+      mrr: Number(editMRR),
+      primary_contact: {
+        name: editContactName.trim(),
+        email: editContactEmail.trim(),
+        title: editContactTitle.trim(),
+      },
+      website: editWebsite.trim(),
+      health_score: Number(editHealthScore),
+    });
+
+    setEditingClient(null);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingClient) return;
+    setIsDeleting(true);
+    await deleteClient(deletingClient.id);
+    setIsDeleting(false);
+    setDeletingClient(null);
+  };
 
   // New Client Form
   const [newName, setNewName] = useState('');
@@ -48,6 +141,11 @@ export const ClientsView: React.FC = () => {
   const handleCreateClient = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName) return;
+
+    if (!canManageClients) {
+      addToast('Permission Denied: Only Super Admin can onboard new client accounts.', 'error');
+      return;
+    }
 
     addClient({
       name: newName,
@@ -93,14 +191,38 @@ export const ClientsView: React.FC = () => {
 
         <div className="flex items-center gap-3">
           <button
-            onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#141413] hover:bg-[#292524] rounded-lg transition-colors whitespace-nowrap shadow-xs"
+            onClick={() => {
+              if (!canManageClients) {
+                addToast('Permission Denied: Only Super Admin can onboard new client accounts.', 'error');
+                return;
+              }
+              setShowAddModal(true);
+            }}
+            disabled={!canManageClients}
+            className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shadow-xs ${
+              canManageClients
+                ? 'text-white bg-[#141413] hover:bg-[#292524]'
+                : 'text-[#A8A29E] bg-[#E8E4DA] cursor-not-allowed'
+            }`}
+            title={canManageClients ? 'Onboard new client account' : 'Restricted to Super Admin'}
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Onboard New Client</span>
           </button>
         </div>
       </div>
+
+      {/* RBAC Notice for Non-Super Admin */}
+      {!canManageClients && (
+        <div className="p-3.5 bg-amber-50/90 border border-amber-200 rounded-xl flex items-center justify-between text-xs text-amber-900 shadow-2xs">
+          <div className="flex items-center gap-2.5">
+            <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>
+              <strong>Read-Only Access:</strong> You are viewing client accounts as <em>{currentUser.role.replace('_', ' ')}</em>. Only the <strong>Super Admin / Agency Owner</strong> can create, edit, or delete client accounts.
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Filter and Search */}
       <div className="p-4 bg-white border border-[#E8E4DA] rounded-xl space-y-3 shadow-xs">
@@ -147,17 +269,59 @@ export const ClientsView: React.FC = () => {
           return (
             <div
               key={client.id}
-              className="p-5 bg-white border border-[#E8E4DA] rounded-xl space-y-4 hover:border-[#D6D0C4] transition-colors flex flex-col justify-between shadow-xs"
+              className="p-5 bg-white border border-[#E8E4DA] rounded-xl space-y-4 hover:border-[#D6D0C4] transition-colors flex flex-col justify-between shadow-xs relative group"
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-bold text-[#141413]">{client.name}</h3>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-bold text-[#141413]">{client.name}</h3>
+                      <span
+                        className={`text-[9px] uppercase font-mono px-1.5 py-0.5 rounded font-bold ${
+                          client.status === 'active'
+                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                            : client.status === 'onboarding'
+                            ? 'bg-blue-50 text-blue-800 border border-blue-200'
+                            : client.status === 'paused'
+                            ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                            : 'bg-rose-50 text-rose-800 border border-rose-200'
+                        }`}
+                      >
+                        {client.status}
+                      </span>
+                    </div>
                     <div className="text-[11px] text-[#78716C] mt-0.5">{client.industry}</div>
                   </div>
-                  <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-[#FAF8F5] text-[#57534E] border border-[#E8E4DA] font-semibold">
-                    {client.tier}
-                  </span>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-[#FAF8F5] text-[#57534E] border border-[#E8E4DA] font-semibold">
+                      {client.tier}
+                    </span>
+
+                    {/* Super Admin Quick Actions */}
+                    {canManageClients ? (
+                      <div className="flex items-center gap-1 border-l border-[#E8E4DA] pl-1.5">
+                        <button
+                          onClick={() => handleOpenEdit(client)}
+                          className="p-1 text-[#78716C] hover:text-[#141413] hover:bg-[#FAF8F5] rounded transition-colors"
+                          title="Edit Client Account (Super Admin)"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => setDeletingClient(client)}
+                          className="p-1 text-[#78716C] hover:text-rose-700 hover:bg-rose-50 rounded transition-colors"
+                          title="Delete Client Account (Super Admin)"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[10px] text-[#A8A29E] flex items-center gap-0.5 ml-1" title="Modifications restricted to Super Admin">
+                        <Lock className="w-3 h-3" />
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {/* Key Metrics Strip */}
@@ -218,20 +382,226 @@ export const ClientsView: React.FC = () => {
                   <span>Portal Preview</span>
                 </button>
 
-                <button
-                  onClick={() => {
-                    setSelectedClient(client);
-                    setShowPortalPreview(false);
-                  }}
-                  className="text-[#78716C] hover:text-[#141413] transition-colors font-medium"
-                >
-                  Details & Squad →
-                </button>
+                <div className="flex items-center gap-2">
+                  {canManageClients && (
+                    <button
+                      onClick={() => handleOpenEdit(client)}
+                      className="text-[#5C5852] hover:text-[#141413] font-medium"
+                    >
+                      Edit
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      setSelectedClient(client);
+                      setShowPortalPreview(false);
+                    }}
+                    className="text-[#78716C] hover:text-[#141413] transition-colors font-medium"
+                  >
+                    Details & Squad →
+                  </button>
+                </div>
               </div>
             </div>
           );
         })}
       </div>
+
+      {/* Edit Client Modal */}
+      {editingClient && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
+          <div className="w-full max-w-lg bg-white border border-[#E8E4DA] rounded-xl shadow-2xl p-6 text-[#141413] max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E8E4DA]">
+              <div className="flex items-center gap-2">
+                <Pencil className="w-4 h-4 text-[#141413]" />
+                <h3 className="text-sm font-bold text-[#141413]">Edit Client Account: {editingClient.name}</h3>
+              </div>
+              <button onClick={() => setEditingClient(null)} className="text-[#78716C] hover:text-[#141413]">
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="space-y-3.5 pt-4 text-xs">
+              <div>
+                <label className="block text-[#292524] font-semibold mb-1">Company / Account Name</label>
+                <input
+                  type="text"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full px-3 py-2 bg-[#FAF8F5] border border-[#D6D0C4] rounded-lg text-[#141413] focus:outline-none focus:border-[#141413]"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-[#292524] font-semibold mb-1">Industry</label>
+                <input
+                  type="text"
+                  value={editIndustry}
+                  onChange={(e) => setEditIndustry(e.target.value)}
+                  className="w-full px-3 py-2 bg-[#FAF8F5] border border-[#D6D0C4] rounded-lg text-[#141413] focus:outline-none focus:border-[#141413]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[#292524] font-semibold mb-1">Contract Tier</label>
+                  <select
+                    value={editTier}
+                    onChange={(e) => setEditTier(e.target.value as any)}
+                    className="w-full px-3 py-2 bg-[#FAF8F5] border border-[#D6D0C4] rounded-lg text-[#141413] focus:outline-none focus:border-[#141413]"
+                  >
+                    <option value="Enterprise">Enterprise</option>
+                    <option value="Growth">Growth</option>
+                    <option value="Retainer">Retainer</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[#292524] font-semibold mb-1">Account Status</label>
+                  <select
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value as any)}
+                    className="w-full px-3 py-2 bg-[#FAF8F5] border border-[#D6D0C4] rounded-lg text-[#141413] focus:outline-none focus:border-[#141413]"
+                  >
+                    <option value="active">Active</option>
+                    <option value="onboarding">Onboarding</option>
+                    <option value="paused">Paused</option>
+                    <option value="churned">Churned</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[#292524] font-semibold mb-1">Monthly MRR ($)</label>
+                  <input
+                    type="number"
+                    value={editMRR}
+                    onChange={(e) => setEditMRR(Number(e.target.value))}
+                    className="w-full px-3 py-2 bg-[#FAF8F5] border border-[#D6D0C4] rounded-lg text-[#141413] focus:outline-none focus:border-[#141413] font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[#292524] font-semibold mb-1">Health Index (0-100)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={editHealthScore}
+                    onChange={(e) => setEditHealthScore(Number(e.target.value))}
+                    className="w-full px-3 py-2 bg-[#FAF8F5] border border-[#D6D0C4] rounded-lg text-[#141413] focus:outline-none focus:border-[#141413] font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[#292524] font-semibold mb-1">Contact Name</label>
+                  <input
+                    type="text"
+                    value={editContactName}
+                    onChange={(e) => setEditContactName(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#FAF8F5] border border-[#D6D0C4] rounded-lg text-[#141413] focus:outline-none focus:border-[#141413]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[#292524] font-semibold mb-1">Contact Email</label>
+                  <input
+                    type="email"
+                    value={editContactEmail}
+                    onChange={(e) => setEditContactEmail(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#FAF8F5] border border-[#D6D0C4] rounded-lg text-[#141413] focus:outline-none focus:border-[#141413]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[#292524] font-semibold mb-1">Contact Title</label>
+                  <input
+                    type="text"
+                    value={editContactTitle}
+                    onChange={(e) => setEditContactTitle(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#FAF8F5] border border-[#D6D0C4] rounded-lg text-[#141413] focus:outline-none focus:border-[#141413]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[#292524] font-semibold mb-1">Website URL</label>
+                <input
+                  type="text"
+                  value={editWebsite}
+                  onChange={(e) => setEditWebsite(e.target.value)}
+                  className="w-full px-3 py-2 bg-[#FAF8F5] border border-[#D6D0C4] rounded-lg text-[#141413] focus:outline-none focus:border-[#141413]"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E8E4DA]">
+                <button
+                  type="button"
+                  onClick={() => setEditingClient(null)}
+                  className="px-3.5 py-1.5 text-xs text-[#78716C] hover:text-[#141413] transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-xs font-semibold text-white bg-[#141413] rounded-lg hover:bg-[#292524] transition-colors shadow-xs"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Client Confirmation Modal */}
+      {deletingClient && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white border border-rose-200 rounded-xl shadow-2xl p-6 text-[#141413]">
+            <div className="flex items-center gap-3 pb-3 border-b border-[#E8E4DA]">
+              <div className="w-10 h-10 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-700 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-[#141413]">Delete Client Account</h3>
+                <p className="text-xs text-rose-800 font-medium">
+                  {deletingClient.name} ({deletingClient.tier})
+                </p>
+              </div>
+            </div>
+
+            <div className="py-4 text-xs space-y-3">
+              <p className="text-[#292524] leading-relaxed">
+                Are you sure you want to delete <strong>{deletingClient.name}</strong>? This will permanently remove the client account and dissociate all linked deliverables and projects.
+              </p>
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-[11px] text-rose-900">
+                <strong>Super Admin Notice:</strong> This operation cannot be undone. Associated credentials in the vault will be detached.
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E8E4DA]">
+              <button
+                type="button"
+                onClick={() => setDeletingClient(null)}
+                className="px-3.5 py-1.5 text-xs text-[#78716C] hover:text-[#141413] transition-colors"
+                disabled={isDeleting}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={isDeleting}
+                className="px-4 py-2 text-xs font-semibold text-white bg-rose-700 hover:bg-rose-800 rounded-lg transition-colors shadow-xs disabled:opacity-50"
+              >
+                {isDeleting ? 'Deleting...' : 'Delete Client Account'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Client Detail or Portal Preview Modal */}
       {selectedClient && (

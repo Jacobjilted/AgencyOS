@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAgency } from '../context/AgencyContext';
+import { useAuth } from '../context/AuthContext';
 import {
   Sparkles,
   Send,
@@ -23,6 +24,7 @@ interface ChatMessage {
 
 export const AiCopilotView: React.FC = () => {
   const { clients, projects, credentials, members, organization, addToast } = useAgency();
+  const { session, authToken } = useAuth();
 
   const [inputQuery, setInputQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -45,6 +47,30 @@ How can I assist your operations workflow today? Select a quick agency recipe be
       source: 'gemini-3.8-flash',
     },
   ]);
+
+  // Purge copilot conversation when user logs out
+  React.useEffect(() => {
+    if (!session) {
+      setMessages([
+        {
+          id: 'welcome_msg',
+          sender: 'assistant',
+          text: `Hello! I am **AgencyOS Copilot**, your AI Operations Director and Information Security Advisor.
+
+I am connected to your agency's real-time operations telemetry:
+- **Clients**: ${clients.length} active retainers ($${clients.reduce((acc, c) => acc + c.mrr, 0).toLocaleString()} MRR)
+- **Vault**: ${credentials.length} encrypted demonstration keys in session memory
+- **Team**: ${members.length} members across Leadership, Engineering, and Growth
+- **Integrations**: Google Workspace, GitHub, Slack, Meta Ads, Figma, Stripe, AWS (Demonstration)
+
+How can I assist your operations workflow today? Select a quick agency recipe below or type your prompt.`,
+          timestamp: 'Just now',
+          source: 'gemini-3.8-flash',
+        },
+      ]);
+      setInputQuery('');
+    }
+  }, [session]);
 
   const quickPrompts = [
     {
@@ -87,7 +113,10 @@ How can I assist your operations workflow today? Select a quick agency recipe be
     try {
       const response = await fetch('/api/ai/copilot', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
         body: JSON.stringify({
           prompt: textToSend,
           mode: 'operations_director',

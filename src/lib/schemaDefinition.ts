@@ -304,4 +304,28 @@ export const SCHEMA_TABLES: SchemaTableInfo[] = [
     columnsCount: 8,
     securityRule: 'Configured by Admin/Owner, executed asynchronously via Edge Functions.',
   },
+  {
+    name: 'organization_members',
+    category: 'core',
+    description: 'Explicit tenant membership mapping with role authorization and audit fields.',
+    primaryKey: 'id (UUID)',
+    columnsCount: 8,
+    securityRule: 'Tenant-scoped read; only organization owners/admins can alter membership or roles.',
+  },
+  {
+    name: 'project_members',
+    category: 'operations',
+    description: 'Project squad assignments linking profiles to deliverables with defined project roles.',
+    primaryKey: 'id (UUID)',
+    columnsCount: 5,
+    securityRule: 'Accessible to members of project tenant; assigned by project managers or admins.',
+  },
+  {
+    name: 'audit_events',
+    category: 'security',
+    description: 'High-throughput immutable audit ledger capturing authentication, authorization, and vault events.',
+    primaryKey: 'id (UUID)',
+    columnsCount: 13,
+    securityRule: 'Append-only (RLS rejects UPDATE and DELETE); scoped to organization boundary.',
+  },
 ];

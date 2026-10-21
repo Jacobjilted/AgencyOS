@@ -38,6 +38,8 @@ export const VaultView: React.FC = () => {
     deleteCredential,
     addToast,
     currentUser,
+    isSuperAdmin,
+    canAccessCredential,
   } = useAgency();
 
   // Filters & Search
@@ -49,9 +51,19 @@ export const VaultView: React.FC = () => {
   // Modals & Passphrase states (Explicit user entry, no prefilled passwords)
   const [showAddModal, setShowAddModal] = useState(false);
   const [showRotateModal, setShowRotateModal] = useState<VaultCredential | null>(null);
+  const [deletingCredential, setDeletingCredential] = useState<VaultCredential | null>(null);
+  const [isDeletingCred, setIsDeletingCred] = useState(false);
   const [passphraseInput, setPassphraseInput] = useState('');
   const [isProcessingPassphrase, setIsProcessingPassphrase] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleConfirmDeleteCred = async () => {
+    if (!deletingCredential) return;
+    setIsDeletingCred(true);
+    await deleteCredential(deletingCredential.id);
+    setIsDeletingCred(false);
+    setDeletingCredential(null);
+  };
 
   // New Credential Form State
   const [newTitle, setNewTitle] = useState('');
@@ -65,6 +77,18 @@ export const VaultView: React.FC = () => {
 
   // Rotation Form State
   const [rotateNewSecret, setRotateNewSecret] = useState('');
+
+  // Close modals and clear passphrase inputs whenever vault locks or resets
+  React.useEffect(() => {
+    if (!isVaultUnlocked) {
+      setShowAddModal(false);
+      setShowRotateModal(null);
+      setPassphraseInput('');
+      setRotateNewSecret('');
+      setNewSecret('');
+      setNewTitle('');
+    }
+  }, [isVaultUnlocked]);
 
   // Filtered List
   const filteredCredentials = credentials.filter((c) => {
@@ -188,7 +212,7 @@ export const VaultView: React.FC = () => {
                 className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#FAF8F5] bg-[#141413] hover:bg-[#292524] rounded-lg transition-colors whitespace-nowrap shadow-xs disabled:opacity-50"
               >
                 <KeyRound className="w-3.5 h-3.5" />
-                <span>{isProcessingPassphrase ? 'Initializing...' : 'Initialize Demo Vault'}</span>
+                <span>{isProcessingPassphrase ? 'Initializing...' : 'Setup Master Key'}</span>
               </button>
             </div>
           ) : (
@@ -376,50 +400,62 @@ export const VaultView: React.FC = () => {
                     {isRevealed ? 'Decrypted Secret (Auto-Hides in 30s)' : 'AES-GCM Ciphertext'}
                   </span>
                   <div className="flex items-center gap-2">
-                    {isRevealed ? (
-                      <button
-                        onClick={() => hideCredential(cred.id)}
-                        className="text-[#78716C] hover:text-[#141413] flex items-center gap-1 font-medium transition-colors"
-                        title="Hide secret"
-                      >
-                        <EyeOff className="w-3 h-3" />
-                        <span>Hide</span>
-                      </button>
-                    ) : (
-                      <button
-                        onClick={async () => {
-                          if (!isVaultUnlocked) {
-                            addToast(
-                              !isVaultInitialized
-                                ? 'Please initialize the demonstration vault with a passphrase first.'
-                                : 'Please enter your session passphrase above to unlock the vault.',
-                              'warning'
-                            );
-                          } else {
-                            await revealCredential(cred.id);
-                          }
-                        }}
-                        className="text-[#141413] hover:underline flex items-center gap-1 font-semibold"
-                        title="Reveal secret"
-                      >
-                        <Eye className="w-3 h-3" />
-                        <span>Reveal</span>
-                      </button>
-                    )}
-
-                    {isRevealed && (
-                      <button
-                        onClick={() => handleCopy(cred.id, plainSecretValue)}
-                        className="text-[#141413] hover:underline flex items-center gap-1 ml-2 font-semibold"
-                        title="Copy to clipboard"
-                      >
-                        {copiedId === cred.id ? (
-                          <Check className="w-3 h-3 text-emerald-700" />
+                    {canAccessCredential(cred) ? (
+                      <>
+                        {isRevealed ? (
+                          <button
+                            onClick={() => hideCredential(cred.id)}
+                            className="text-[#78716C] hover:text-[#141413] flex items-center gap-1 font-medium transition-colors"
+                            title="Hide secret"
+                          >
+                            <EyeOff className="w-3 h-3" />
+                            <span>Hide</span>
+                          </button>
                         ) : (
-                          <Copy className="w-3 h-3" />
+                          <button
+                            onClick={async () => {
+                              if (!isVaultUnlocked) {
+                                addToast(
+                                  !isVaultInitialized
+                                    ? 'Please initialize the demonstration vault with a passphrase first.'
+                                    : 'Please enter your session passphrase above to unlock the vault.',
+                                  'warning'
+                                );
+                              } else {
+                                await revealCredential(cred.id);
+                              }
+                            }}
+                            className="text-[#141413] hover:underline flex items-center gap-1 font-semibold"
+                            title="Reveal secret"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>Reveal</span>
+                          </button>
                         )}
-                        <span>{copiedId === cred.id ? 'Copied' : 'Copy'}</span>
-                      </button>
+
+                        {isRevealed && (
+                          <button
+                            onClick={() => handleCopy(cred.id, plainSecretValue)}
+                            className="text-[#141413] hover:underline flex items-center gap-1 ml-2 font-semibold"
+                            title="Copy to clipboard"
+                          >
+                            {copiedId === cred.id ? (
+                              <Check className="w-3 h-3 text-emerald-700" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                            <span>{copiedId === cred.id ? 'Copied' : 'Copy'}</span>
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <span
+                        className="flex items-center gap-1 text-[10px] text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded font-mono font-medium"
+                        title="Your assigned role does not have authorization to decrypt this secret."
+                      >
+                        <Lock className="w-3 h-3" />
+                        Restricted (RBAC)
+                      </span>
                     )}
                   </div>
                 </div>
@@ -427,9 +463,13 @@ export const VaultView: React.FC = () => {
                 <div className="font-mono text-xs select-all break-all">
                   {isRevealed ? (
                     <span className="text-emerald-800 font-bold">{plainSecretValue}</span>
-                  ) : (
+                  ) : canAccessCredential(cred) ? (
                     <span className="text-[#8C867A] tracking-wider">
                       ••••••••••••••••••••••••••••••••
+                    </span>
+                  ) : (
+                    <span className="text-[#A8A29E] tracking-wider text-[11px] italic">
+                      •••••••••••••••••••••••••••••••• (Decryption Restricted by Role)
                     </span>
                   )}
                 </div>
@@ -451,22 +491,32 @@ export const VaultView: React.FC = () => {
                   <span>Cadence: {cred.rotation_cadence_days}d</span>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setShowRotateModal(cred)}
-                    className="p-1 text-[#78716C] hover:text-[#141413] transition-colors"
-                    title="Rotate credential with new key"
+                {isSuperAdmin || currentUser.role === 'admin' ? (
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setShowRotateModal(cred)}
+                      className="p-1 text-[#78716C] hover:text-[#141413] transition-colors"
+                      title="Rotate credential with new key (Super Admin / Admin)"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => setDeletingCredential(cred)}
+                      className="p-1 text-[#78716C] hover:text-rose-700 transition-colors"
+                      title="Delete credential (Super Admin / Admin)"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <span
+                    className="text-[10px] text-[#A8A29E] flex items-center gap-1 font-mono"
+                    title="Rotation and deletion restricted to Super Admin / Admin"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => deleteCredential(cred.id)}
-                    className="p-1 text-[#78716C] hover:text-rose-700 transition-colors"
-                    title="Delete credential"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                    <Lock className="w-3 h-3" />
+                    Admin Only
+                  </span>
+                )}
               </div>
             </div>
           );
@@ -698,6 +748,46 @@ export const VaultView: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Credential Confirmation Modal */}
+      {deletingCredential && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
+          <div className="w-full max-w-sm bg-white border border-[#E8E4DA] rounded-xl shadow-2xl p-6 text-[#141413] space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-700 shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-[#141413]">Delete Encrypted Secret</h3>
+                <p className="text-xs text-[#78716C]">Super Admin / Admin Clearance</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-[#5C5852] leading-relaxed">
+              Are you sure you want to permanently delete <strong className="text-[#141413]">{deletingCredential.title}</strong> ({deletingCredential.client_name})? This action cannot be undone.
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E8E4DA]">
+              <button
+                type="button"
+                onClick={() => setDeletingCredential(null)}
+                className="px-3.5 py-1.5 text-xs text-[#78716C] hover:text-[#141413] transition-colors"
+                disabled={isDeletingCred}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteCred}
+                disabled={isDeletingCred}
+                className="px-4 py-2 text-xs font-semibold text-white bg-rose-700 hover:bg-rose-800 rounded-lg transition-colors shadow-xs disabled:opacity-50"
+              >
+                {isDeletingCred ? 'Deleting...' : 'Confirm Deletion'}
+              </button>
+            </div>
           </div>
         </div>
       )}
